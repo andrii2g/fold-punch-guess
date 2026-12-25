@@ -75,15 +75,28 @@ class View(tk.Canvas):
 
     def label(self, x, y, text, size=16, color=INK, bold=False, anchor="center"):
         pixels = max(1, round(size * self.scale_factor))
-        self.create_text(x, y, text=text, anchor=anchor, fill=color,
-                         font=(self.family, -pixels, "bold" if bold else "normal"))
+        self.create_text(
+            x,
+            y,
+            text=text,
+            anchor=anchor,
+            fill=color,
+            font=(self.family, -pixels, "bold" if bold else "normal"),
+        )
 
     def box(self, x, y, right, bottom, color, border=""):
         self.create_rectangle(x, y, right, bottom, fill=color, outline=border)
 
     def circle(self, x, y, radius, color, outline="", width=1):
-        self.create_oval(x - radius, y - radius, x + radius, y + radius,
-                         fill=color, outline=outline, width=width * self.scale_factor)
+        self.create_oval(
+            x - radius,
+            y - radius,
+            x + radius,
+            y + radius,
+            fill=color,
+            outline=outline,
+            width=width * self.scale_factor,
+        )
 
     def stroke(self, *points, color=INK, width=1, **options):
         self.create_line(*points, fill=color, width=width * self.scale_factor, **options)
@@ -125,16 +138,15 @@ class View(tk.Canvas):
     def fold_diagrams(self, punches):
         # Each successive miniature shows the actual shape of the stack.
         shade = "#64aa9f"
+        arrow = dict(color=PANEL, width=3, smooth=True, arrow="last", arrowshape=(8, 9, 5))
         self.box(40, 564, 104, 628, MINT)
         self.box(72, 564, 104, 628, shade)
         self.stroke(72, 564, 72, 628, color=PANEL, dash=(4, 3))
-        self.stroke(93, 604, 72, 576, 51, 604, color=PANEL, width=3,
-                    smooth=True, arrow="last", arrowshape=(8, 9, 5))
+        self.stroke(93, 604, 72, 576, 51, 604, **arrow)
         self.box(168, 564, 200, 628, MINT)
         self.box(168, 596, 200, 628, shade)
         self.stroke(168, 596, 200, 596, color=PANEL, dash=(4, 3))
-        self.stroke(181, 616, 202, 596, 181, 576, color=PANEL, width=3,
-                    smooth=True, arrow="last", arrowshape=(8, 9, 5))
+        self.stroke(181, 616, 202, 596, 181, 576, **arrow)
         self.box(276, 576, 316, 616, GOLD)
         for x, y in punches:
             self.circle(271 + 10 * x, 571 + 10 * y, 3, PANEL)
@@ -144,8 +156,9 @@ class View(tk.Canvas):
             self.label(x, 658, text, 15, PAPER, True)
 
     def heading(self, index, instruction):
-        self.label(LEFT, 36, f"CHALLENGE  {index + 1:02} / {len(CHALLENGES):02}",
-                   14, "#19776c", True, "w")
+        self.label(
+            LEFT, 36, f"CHALLENGE  {index + 1:02} / {len(CHALLENGES):02}", 14, "#19776c", True, "w"
+        )
         for i in range(len(CHALLENGES)):
             x = LEFT + 154 + 31 * i
             self.box(x, 35, x + 25, 39, "#258c7b" if i <= index else "#cadbd5")
@@ -174,8 +187,7 @@ class View(tk.Canvas):
     def counter(self, count, total):
         self.label(RIGHT, 61, f"{count} / {total} marked", 16, INK, True, "e")
         for i in range(total):
-            self.circle(RIGHT - 5 - (total - i - 1) * 14, 87, 4,
-                        BLUE if i < count else "#c5d5d0")
+            self.circle(RIGHT - 5 - (total - i - 1) * 14, 87, 4, BLUE if i < count else "#c5d5d0")
 
     def prediction(self, guesses, cursor, *, overlay=False):
         if cursor:
@@ -193,11 +205,18 @@ class View(tk.Canvas):
             self.heading(index, "Perfect! All eight holes line up.")
         else:
             self.heading(index, "")
-            for x, name in ((LEFT + 9, "Correct"), (LEFT + 141, "Incorrect"), (LEFT + 286, "Missed")):
+            for x, name in (
+                (LEFT + 9, "Correct"),
+                (LEFT + 141, "Incorrect"),
+                (LEFT + 286, "Missed"),
+            ):
                 self.symbol(x, 109, name, 9)
                 self.label(x + 17, 108, name, 16, MUTED, anchor="w")
-        for cells, name in ((correct, "Correct"), (guesses - answer, "Incorrect"),
-                            (answer - guesses, "Missed")):
+        for cells, name in (
+            (correct, "Correct"),
+            (guesses - answer, "Incorrect"),
+            (answer - guesses, "Missed"),
+        ):
             for cell in cells:
                 self.symbol(*center(cell), name, 17)
 
@@ -205,8 +224,8 @@ class View(tk.Canvas):
         pen = max(2, r * 0.19)
         if name == "Correct":
             self.circle(x, y, r, GREEN)
-            self.stroke(x - r * 0.48, y, x - r * 0.13, y + r * 0.35,
-                        x + r * 0.51, y - r * 0.36, width=pen, color=PAPER, capstyle="round")
+            tick = x - r * 0.48, y, x - r * 0.13, y + r * 0.35, x + r * 0.51, y - r * 0.36
+            self.stroke(*tick, width=pen, color=PAPER, capstyle="round")
         elif name == "Incorrect":
             self.circle(x, y, r, "#ffe2df")
             d = r * 0.45
@@ -229,10 +248,21 @@ class View(tk.Canvas):
             if active:
                 bg, edge = "#d3eee6", "#10776b"
         x, y = (left + right) / 2, BUTTON_Y
-        self.create_polygon(
-            left + 12, y - 26, right - 12, y - 26, right, y - 26,
-            right, y - 14, right, y + 14, right, y + 26, right - 12, y + 26,
-            left + 12, y + 26, left, y + 26, left, y + 14, left, y - 14,
-            left, y - 26, smooth=True, fill=bg, outline=edge,
-        )
+        corners = [
+            (left, y - 14),
+            (left, y - 26),
+            (left + 12, y - 26),
+            (right - 12, y - 26),
+            (right, y - 26),
+            (right, y - 14),
+            (right, y + 14),
+            (right, y + 26),
+            (right - 12, y + 26),
+            (left + 12, y + 26),
+            (left, y + 26),
+            (left, y + 14),
+        ]
+        self.create_polygon(corners, smooth=True, fill=bg, outline=edge)
+        if enabled and active:
+            self.create_polygon(corners, smooth=True, fill="", outline=INK, width=2)
         self.label(x, y - 1, name, 17, fg, True)

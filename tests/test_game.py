@@ -24,6 +24,10 @@ class GameTests(unittest.TestCase):
         self.game = Game(self.root)
         self.addCleanup(self.game.view.destroy)
 
+    def labels(self):
+        view = self.game.view
+        return [view.itemcget(i, "text") for i in view.find_all() if view.type(i) == "text"]
+
     def test_eight_mark_limit_and_reset(self):
         g = self.game
         for col in range(1, 8):
@@ -54,7 +58,10 @@ class GameTests(unittest.TestCase):
     def play_reveal(self, action):
         g = self.game
         step = LEAD_IN + TURN + PAUSE + 0.01
-        with patch("game.monotonic", return_value=0) as clock, patch.object(g.view, "after") as timer:
+        with (
+            patch("game.monotonic", return_value=0) as clock,
+            patch.object(g.view, "after") as timer,
+        ):
             g.activate(action)
             for time in (step, 2 * step):
                 clock.return_value = time
@@ -72,9 +79,7 @@ class GameTests(unittest.TestCase):
                 symbol.assert_any_call(*center((2, 3)), "Incorrect", 17)
                 symbol.assert_any_call(*center((3, 2)), "Correct", 17)
             self.assertEqual(g.guesses, original)
-            labels = [g.view.itemcget(item, "text") for item in g.view.find_all()
-                      if g.view.type(item) == "text"]
-            self.assertIn("7 / 8 correct", labels)
+            self.assertIn("7 / 8 correct", self.labels())
         g.key(SimpleNamespace(keysym="Tab", state=0))
         g.click(SimpleNamespace(x=0, y=0))
         self.assertEqual(g.focus, "Try again")
@@ -91,6 +96,7 @@ class GameTests(unittest.TestCase):
             self.assertNotIn("Next challenge", g.view.buttons)
             g.guesses = g.answer.copy()
             self.play_reveal("Reveal")
+            self.assertIn("8 / 8 correct", self.labels())
             g.key(SimpleNamespace(keysym="ISO_Left_Tab"))
             self.assertEqual(g.focus, "Start over" if board == CHALLENGES[-1] else "Next challenge")
             g.key(SimpleNamespace(keysym="space"))
@@ -135,16 +141,21 @@ class GameTests(unittest.TestCase):
             clock.return_value = 0
             g.activate("Reveal")
             self.assertEqual(g.phase, "down")
+            self.assertIn("B1  →  B8", self.labels())
             check_holes(g.punches)
             g.activate("Reset")
             g.activate((2, 1))
             self.assertEqual(g.guesses, g.answer)
-            for time, expected in ((turn_end, g.half), (next_step, g.half),
-                                   (next_step + turn_end, g.answer)):
+            for time, expected in (
+                (turn_end, g.half),
+                (next_step, g.half),
+                (next_step + turn_end, g.answer),
+            ):
                 clock.return_value = time
                 schedule.call_args.args[1]()
                 check_holes(expected)
             self.assertEqual(g.phase, "right")
+            self.assertIn("B8  →  G8", self.labels())
             clock.return_value = 2 * next_step
             schedule.call_args.args[1]()
             self.assertEqual(g.phase, "result")

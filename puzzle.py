@@ -7,11 +7,21 @@ HALF = SIZE // 2
 Cell = tuple[int, int]
 
 
+def mirror_down(cell: Cell) -> Cell:
+    x, y = cell
+    return x, SIZE + 1 - y
+
+
+def mirror_right(cell: Cell) -> Cell:
+    x, y = cell
+    return SIZE + 1 - x, y
+
+
 def unfold_down(holes: Set[Cell]) -> set[Cell]:
     """Undo the bottom-up fold by reflecting across the gap between rows 4 and 5."""
-    return set(holes).union((x, SIZE + 1 - y) for x, y in holes)
+    return set(holes) | {mirror_down(cell) for cell in holes}
 
 
 def unfold_right(holes: Set[Cell]) -> set[Cell]:
     """Undo the right-to-left fold by reflecting across the D/E crease."""
-    return set(holes).union((SIZE + 1 - x, y) for x, y in holes)
+    return set(holes) | {mirror_right(cell) for cell in holes}

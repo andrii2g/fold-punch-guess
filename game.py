@@ -42,7 +42,11 @@ class Game:
         active = self.focus or self.hover
         if self.phase == "predict":
             full = self.guesses_ready
-            text = "Ready to unfold? Select Reveal." if full else "Mark the eight holes on the open sheet."
+            text = (
+                "Remove a mark to change it, or reveal the holes."
+                if full
+                else "Mark the eight holes on the open sheet."
+            )
             v.heading(self.index, text)
             v.counter(len(self.guesses), len(self.answer))
             cursor = self.cursor if self.focus == "grid" else self.hover
@@ -51,10 +55,13 @@ class Game:
             v.button("Reveal", LEFT + 158, RIGHT, active == "Reveal", primary=True, enabled=full)
         elif self.animating:
             down = self.phase == "down"
-            holes = self.punches if down else self.half
-            v.heading(self.index, "First unfold  ·  2 holes become 4" if down
-                      else "Second unfold  ·  4 holes become 8")
-            draw_unfold(v, holes, down, self.progress)
+            v.heading(
+                self.index,
+                "First unfold  ·  2 holes become 4"
+                if down
+                else "Second unfold  ·  4 holes become 8",
+            )
+            draw_unfold(v, self.punches, self.half, down, self.progress)
             v.prediction(self.guesses, None, overlay=True)
         else:
             v.result(self.index, self.guesses, self.answer)
@@ -86,7 +93,14 @@ class Game:
             elapsed = 0
         self.progress = max(0, min(1, (elapsed - LEAD_IN) / TURN))
         self.draw()
-        self.view.after(16, self.animate)
+        # Static start and end poses need no intermediate redraws.
+        if elapsed < LEAD_IN:
+            delay = LEAD_IN - elapsed
+        elif self.progress == 1:
+            delay = LEAD_IN + TURN + PAUSE - elapsed
+        else:
+            delay = 0.016
+        self.view.after(max(1, round(1000 * delay)), self.animate)
 
     def target(self, event):
         target = self.view.hit(event.x, event.y)
