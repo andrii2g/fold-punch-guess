@@ -3,8 +3,9 @@
 import tkinter as tk
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from game import Game
+from game import LEAD_IN, PAUSE, TURN, Game
 from view import BOTTOM, LEFT, RIGHT, TOP, center
 
 
@@ -61,3 +62,41 @@ class GameTests(unittest.TestCase):
         self.assertEqual(hit(*center((8, 8))), (8, 8))
         self.assertIsNone(hit(RIGHT, TOP))
         self.assertIsNone(hit(LEFT, BOTTOM))
+
+    @patch("game.monotonic")
+    def test_reveal_draws_each_reflection_and_locks_predictions(self, clock):
+        g = self.game
+        g.index = 1
+        g.start()
+        g.guesses = g.answer.copy()
+        v = g.view
+
+        def check_holes(cells):
+            actual = set()
+            for item in v.find_withtag("punch"):
+                x1, y1, x2, y2 = v.coords(item)
+                x = (x1 + x2) / 2 / v.scale_factor - v.offset[0]
+                y = (y1 + y2) / 2 / v.scale_factor - v.offset[1]
+                actual.add((round(x), round(y)))
+            self.assertEqual(actual, {center(cell) for cell in cells})
+
+        # Run the scheduled frames on a virtual clock, including each pause.
+        turn_end = LEAD_IN + TURN + PAUSE / 2
+        next_step = LEAD_IN + TURN + PAUSE + 0.01
+        with patch.object(v, "after") as schedule:
+            clock.return_value = 0
+            g.activate("Reveal")
+            self.assertEqual(g.phase, "down")
+            check_holes(g.punches)
+            g.activate("Reset")
+            g.activate((2, 1))
+            self.assertEqual(g.guesses, g.answer)
+            for time, expected in ((turn_end, g.half), (next_step, g.half),
+                                   (next_step + turn_end, g.answer)):
+                clock.return_value = time
+                schedule.call_args.args[1]()
+                check_holes(expected)
+            self.assertEqual(g.phase, "right")
+            clock.return_value = 2 * next_step
+            schedule.call_args.args[1]()
+            self.assertEqual(g.phase, "result")

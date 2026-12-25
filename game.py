@@ -1,8 +1,13 @@
 """Controller for a single window of Fold Punch Guess."""
 
+from time import monotonic
+
+from animation import draw_unfold
 from challenges import CHALLENGES
 from puzzle import SIZE, unfold_down, unfold_right
 from view import LEFT, RIGHT, View, center
+
+LEAD_IN, TURN, PAUSE = 0.35, 0.85, 0.65
 
 
 class Game:
@@ -42,6 +47,14 @@ class Game:
             active = self.focus or self.hover
             v.button("Reset", LEFT, LEFT + 142, active == "Reset", enabled=bool(self.guesses))
             v.button("Reveal", LEFT + 158, RIGHT, active == "Reveal", primary=True, enabled=full)
+        elif self.animating:
+            down = self.phase == "down"
+            holes = self.punches if down else self.half
+            v.heading(self.index, "First unfold  ·  2 holes become 4" if down
+                      else "Second unfold  ·  4 holes become 8")
+            v.board()
+            draw_unfold(v, holes, down, self.progress)
+            v.prediction(self.guesses, None, overlay=True)
         else:
             v.heading(self.index, f"You found {len(self.guesses & self.answer)} of 8 holes.")
             v.board()
@@ -50,6 +63,31 @@ class Game:
                 v.hole(*center(hole))
             v.button("Reset", LEFT, RIGHT, True)
         v.finish()
+
+    @property
+    def animating(self):
+        return self.phase in ("down", "right")
+
+    def reveal(self):
+        self.focus = self.hover = None
+        self.view.configure(cursor="")
+        self.phase = "down"
+        self.started = monotonic()
+        self.animate()
+
+    def animate(self):
+        elapsed = monotonic() - self.started
+        if elapsed >= LEAD_IN + TURN + PAUSE:
+            if self.phase == "right":
+                self.phase = "result"
+                self.draw()
+                return
+            self.phase = "right"
+            self.started = monotonic()
+            elapsed = 0
+        self.progress = max(0, min(1, (elapsed - LEAD_IN) / TURN))
+        self.draw()
+        self.view.after(16, self.animate)
 
     def target(self, event):
         target = self.view.hit(event.x, event.y)
@@ -71,6 +109,8 @@ class Game:
         self.activate(self.target(event))
 
     def activate(self, target):
+        if self.animating:
+            return
         if isinstance(target, tuple) and self.phase == "predict":
             self.cursor = target
             if target in self.guesses:
@@ -81,9 +121,7 @@ class Game:
         elif target == "Reset":
             self.start()
         elif target == "Reveal" and self.phase == "predict" and self.guesses_ready:
-            self.phase = "result"
-            self.focus = None
-            self.draw()
+            self.reveal()
 
     @property
     def guesses_ready(self):

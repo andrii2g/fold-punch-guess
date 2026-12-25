@@ -174,13 +174,13 @@ class View(tk.Canvas):
             self.circle(RIGHT - 5 - (total - i - 1) * 14, 87, 4,
                         BLUE if i < count else "#c5d5d0")
 
-    def prediction(self, guesses, cursor):
+    def prediction(self, guesses, cursor, *, overlay=False):
         if cursor:
             x, y = center(cursor)
             d = CELL / 2 - 3
             self.box(x - d, y - d, x + d, y + d, "#e1edff", BLUE)
         for cell in guesses:
-            self.circle(*center(cell), 16, "#edf3ff", BLUE, 3)
+            self.circle(*center(cell), 18 if overlay else 16, "" if overlay else "#edf3ff", BLUE, 3)
 
     def button(self, name, left, right, active, *, primary=False, enabled=True):
         if enabled:
