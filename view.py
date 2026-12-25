@@ -21,6 +21,8 @@ GOLD = "#ffce65"
 PAPER = "#fffef9"
 LINE = "#c8d4ce"
 CREASE = "#6d9490"
+BLUE = "#275dc2"
+BUTTON_Y = 674
 
 
 def cell_name(cell):
@@ -39,10 +41,12 @@ class View(tk.Canvas):
         self.pack(fill="both", expand=True)
         self.scale_factor = 1
         self.offset = (0, 0)
+        self.buttons = {}
         self.family = "Segoe UI" if "Segoe UI" in font.families(root) else "Helvetica"
 
     def begin(self):
         self.delete("all")
+        self.buttons.clear()
         w, h = self.winfo_width(), self.winfo_height()
         self.scale_factor = min(w / WIDTH, h / HEIGHT)
         dx = (w / self.scale_factor - WIDTH) / 2
@@ -53,6 +57,18 @@ class View(tk.Canvas):
     def finish(self):
         self.move("all", *self.offset)
         self.scale("all", 0, 0, self.scale_factor, self.scale_factor)
+
+    def hit(self, px, py):
+        """Map a pointer to a cell or enabled action in the current layout."""
+        x = px / self.scale_factor - self.offset[0]
+        y = py / self.scale_factor - self.offset[1]
+        if LEFT <= x < RIGHT and TOP <= y < BOTTOM:
+            return int((x - LEFT) / CELL) + 1, int((y - TOP) / CELL) + 1
+        if abs(y - BUTTON_Y) <= 26:
+            for name, (left, right) in self.buttons.items():
+                if left <= x <= right:
+                    return name
+        return None
 
     def label(self, x, y, text, size=16, color=INK, bold=False, anchor="center"):
         pixels = max(1, round(size * self.scale_factor))
@@ -151,3 +167,38 @@ class View(tk.Canvas):
         mid_x, mid_y = LEFT + SIDE / 2, TOP + SIDE / 2
         self.stroke(mid_x, TOP, mid_x, BOTTOM, color=CREASE, width=2, dash=(6, 5))
         self.stroke(LEFT, mid_y, RIGHT, mid_y, color=CREASE, width=2, dash=(6, 5))
+
+    def counter(self, count, total):
+        self.label(RIGHT, 61, f"{count} / {total} marked", 16, INK, True, "e")
+        for i in range(total):
+            self.circle(RIGHT - 5 - (total - i - 1) * 14, 87, 4,
+                        BLUE if i < count else "#c5d5d0")
+
+    def prediction(self, guesses, cursor):
+        if cursor:
+            x, y = center(cursor)
+            d = CELL / 2 - 3
+            self.box(x - d, y - d, x + d, y + d, "#e1edff", BLUE)
+        for cell in guesses:
+            self.circle(*center(cell), 16, "#edf3ff", BLUE, 3)
+
+    def button(self, name, left, right, active, *, primary=False, enabled=True):
+        if enabled:
+            self.buttons[name] = left, right
+        if not enabled:
+            bg, fg, edge = "#dce5e1", "#758883", "#dce5e1"
+        elif primary:
+            bg, fg = ("#135c57" if active else "#10776b"), PAPER
+            edge = bg
+        else:
+            bg, fg, edge = PAPER, INK, "#97b0aa"
+            if active:
+                bg, edge = "#d3eee6", "#10776b"
+        x, y = (left + right) / 2, BUTTON_Y
+        self.create_polygon(
+            left + 12, y - 26, right - 12, y - 26, right, y - 26,
+            right, y - 14, right, y + 14, right, y + 26, right - 12, y + 26,
+            left + 12, y + 26, left, y + 26, left, y + 14, left, y - 14,
+            left, y - 26, smooth=True, fill=bg, outline=edge,
+        )
+        self.label(x, y - 1, name, 17, fg, True)
