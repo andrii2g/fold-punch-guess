@@ -5,7 +5,7 @@ from time import monotonic
 from animation import draw_unfold
 from challenges import CHALLENGES
 from puzzle import SIZE, unfold_down, unfold_right
-from view import LEFT, RIGHT, View, center
+from view import LEFT, RIGHT, View
 
 LEAD_IN, TURN, PAUSE = 0.35, 0.85, 0.65
 
@@ -26,25 +26,27 @@ class Game:
         self.punches = CHALLENGES[self.index].punches
         self.half = unfold_down(self.punches)
         self.answer = unfold_right(self.half)
+        self.next_label = "Start over" if self.index == len(CHALLENGES) - 1 else "Next challenge"
         self.guesses = set()
         self.phase = "predict"
         self.hover = self.focus = None
         self.cursor = (1, 1)
+        self.view.configure(cursor="")
         self.draw()
 
     def draw(self, event=None):
         v = self.view
         v.begin()
         v.sidebar(self.punches)
+        v.board()
+        active = self.focus or self.hover
         if self.phase == "predict":
             full = self.guesses_ready
             text = "Ready to unfold? Select Reveal." if full else "Mark the eight holes on the open sheet."
             v.heading(self.index, text)
             v.counter(len(self.guesses), len(self.answer))
-            v.board()
             cursor = self.cursor if self.focus == "grid" else self.hover
             v.prediction(self.guesses, cursor if isinstance(cursor, tuple) else None)
-            active = self.focus or self.hover
             v.button("Reset", LEFT, LEFT + 142, active == "Reset", enabled=bool(self.guesses))
             v.button("Reveal", LEFT + 158, RIGHT, active == "Reveal", primary=True, enabled=full)
         elif self.animating:
@@ -52,16 +54,13 @@ class Game:
             holes = self.punches if down else self.half
             v.heading(self.index, "First unfold  ·  2 holes become 4" if down
                       else "Second unfold  ·  4 holes become 8")
-            v.board()
             draw_unfold(v, holes, down, self.progress)
             v.prediction(self.guesses, None, overlay=True)
         else:
-            v.heading(self.index, f"You found {len(self.guesses & self.answer)} of 8 holes.")
-            v.board()
-            v.prediction(self.guesses, None)
-            for hole in self.answer:
-                v.hole(*center(hole))
-            v.button("Reset", LEFT, RIGHT, True)
+            v.result(self.index, self.guesses, self.answer)
+            v.button("Try again", LEFT, LEFT + 124, active == "Try again")
+            v.button("Replay", LEFT + 138, LEFT + 246, active == "Replay")
+            v.button(self.next_label, LEFT + 260, RIGHT, active == self.next_label, primary=True)
         v.finish()
 
     @property
@@ -97,7 +96,7 @@ class Game:
 
     def motion(self, event):
         target = self.target(event)
-        if target != self.hover or self.focus:
+        if target != self.hover:
             self.focus = None
             self.hover = target
             self.view.configure(cursor="hand2" if target else "")
@@ -105,8 +104,11 @@ class Game:
 
     def click(self, event):
         self.view.focus_set()
+        target = self.target(event)
+        if target is None:
+            return
         self.focus = self.hover = None
-        self.activate(self.target(event))
+        self.activate(target)
 
     def activate(self, target):
         if self.animating:
@@ -118,10 +120,15 @@ class Game:
             elif not self.guesses_ready:
                 self.guesses.add(target)
             self.draw()
-        elif target == "Reset":
+        elif target in ("Reset", "Try again"):
             self.start()
         elif target == "Reveal" and self.phase == "predict" and self.guesses_ready:
             self.reveal()
+        elif self.phase == "result" and target == "Replay":
+            self.reveal()
+        elif self.phase == "result" and target == self.next_label:
+            self.index = (self.index + 1) % len(CHALLENGES)
+            self.start()
 
     @property
     def guesses_ready(self):
@@ -137,20 +144,22 @@ class Game:
             self.cursor = max(1, min(SIZE, x + dx)), max(1, min(SIZE, y + dy))
             self.focus = "grid"
             self.draw()
-        elif key == "Tab":
+        elif key in ("Tab", "ISO_Left_Tab"):
             order = (["grid"] if self.phase == "predict" else []) + list(self.view.buttons)
             if order:
-                step = -1 if event.state & 1 else 1
-                i = order.index(self.focus) + step if self.focus in order else min(0, step)
-                self.focus = order[i % len(order)]
+                if key == "ISO_Left_Tab" or event.state & 1:
+                    order.reverse()
+                current = order.index(self.focus) if self.focus in order else -1
+                self.focus = order[(current + 1) % len(order)]
                 self.draw()
         elif key == "space" and self.focus in self.view.buttons:
             self.activate(self.focus)
         elif key == "space" and self.phase == "predict":
             self.focus = "grid"
             self.activate(self.cursor)
-        elif key == "Return":
-            self.activate(self.focus if self.focus in self.view.buttons else "Reveal")
+        elif key in ("Return", "KP_Enter"):
+            default = "Reveal" if self.phase == "predict" else self.next_label
+            self.activate(self.focus if self.focus in self.view.buttons else default)
         elif key == "Escape":
             self.activate("Reset")
         return "break"

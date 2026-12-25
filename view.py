@@ -22,6 +22,9 @@ PAPER = "#fffef9"
 LINE = "#c8d4ce"
 CREASE = "#6d9490"
 BLUE = "#275dc2"
+GREEN = "#128066"
+RED = "#bc3944"
+ORANGE = "#c96a10"
 BUTTON_Y = 674
 
 
@@ -181,6 +184,37 @@ class View(tk.Canvas):
             self.box(x - d, y - d, x + d, y + d, "#e1edff", BLUE)
         for cell in guesses:
             self.circle(*center(cell), 18 if overlay else 16, "" if overlay else "#edf3ff", BLUE, 3)
+
+    def result(self, index, guesses, answer):
+        correct = guesses & answer
+        score = f"{len(correct)} / {len(answer)} correct"
+        self.label(RIGHT, 71, score, 17, GREEN if guesses == answer else INK, True, "e")
+        if guesses == answer:
+            self.heading(index, "Perfect! All eight holes line up.")
+        else:
+            self.heading(index, "")
+            for x, name in ((LEFT + 9, "Correct"), (LEFT + 141, "Incorrect"), (LEFT + 286, "Missed")):
+                self.symbol(x, 109, name, 9)
+                self.label(x + 17, 108, name, 16, MUTED, anchor="w")
+        for cells, name in ((correct, "Correct"), (guesses - answer, "Incorrect"),
+                            (answer - guesses, "Missed")):
+            for cell in cells:
+                self.symbol(*center(cell), name, 17)
+
+    def symbol(self, x, y, name, r):
+        pen = max(2, r * 0.19)
+        if name == "Correct":
+            self.circle(x, y, r, GREEN)
+            self.stroke(x - r * 0.48, y, x - r * 0.13, y + r * 0.35,
+                        x + r * 0.51, y - r * 0.36, width=pen, color=PAPER, capstyle="round")
+        elif name == "Incorrect":
+            self.circle(x, y, r, "#ffe2df")
+            d = r * 0.45
+            for dy in (d, -d):
+                self.stroke(x - d, y - dy, x + d, y + dy, color=RED, width=pen, capstyle="round")
+        else:
+            self.circle(x, y, r - 1, "#fff2d8", ORANGE, pen)
+            self.circle(x, y, r * 0.34, ORANGE)
 
     def button(self, name, left, right, active, *, primary=False, enabled=True):
         if enabled:

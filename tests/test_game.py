@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from challenges import CHALLENGES
 from game import LEAD_IN, PAUSE, TURN, Game
 from view import BOTTOM, LEFT, RIGHT, TOP, center
 
@@ -48,6 +49,53 @@ class GameTests(unittest.TestCase):
             g.key(SimpleNamespace(keysym=key))
         self.assertEqual(g.guesses, {(1, 1), (2, 2)})
         g.key(SimpleNamespace(keysym="Escape"))
+        self.assertFalse(g.guesses)
+
+    def play_reveal(self, action):
+        g = self.game
+        step = LEAD_IN + TURN + PAUSE + 0.01
+        with patch("game.monotonic", return_value=0) as clock, patch.object(g.view, "after") as timer:
+            g.activate(action)
+            for time in (step, 2 * step):
+                clock.return_value = time
+                timer.call_args.args[1]()
+        self.assertEqual(g.phase, "result")
+
+    def test_missed_hole_replay_and_retry(self):
+        g = self.game
+        g.guesses = g.answer - {(1, 2)} | {(2, 3)}
+        original = g.guesses.copy()
+        for action in ("Reveal", "Replay"):
+            with patch.object(g.view, "symbol", wraps=g.view.symbol) as symbol:
+                self.play_reveal(action)
+                symbol.assert_any_call(*center((1, 2)), "Missed", 17)
+                symbol.assert_any_call(*center((2, 3)), "Incorrect", 17)
+                symbol.assert_any_call(*center((3, 2)), "Correct", 17)
+            self.assertEqual(g.guesses, original)
+            labels = [g.view.itemcget(item, "text") for item in g.view.find_all()
+                      if g.view.type(item) == "text"]
+            self.assertIn("7 / 8 correct", labels)
+        g.key(SimpleNamespace(keysym="Tab", state=0))
+        g.click(SimpleNamespace(x=0, y=0))
+        self.assertEqual(g.focus, "Try again")
+        g.key(SimpleNamespace(keysym="Return"))
+        self.assertEqual(g.index, 0)
+        self.assertEqual(g.phase, "predict")
+        self.assertFalse(g.guesses)
+
+    def test_play_through_and_restart(self):
+        g = self.game
+        for board in CHALLENGES:
+            self.assertEqual(g.punches, board.punches)
+            self.assertFalse(g.guesses)
+            self.assertNotIn("Next challenge", g.view.buttons)
+            g.guesses = g.answer.copy()
+            self.play_reveal("Reveal")
+            g.key(SimpleNamespace(keysym="ISO_Left_Tab"))
+            self.assertEqual(g.focus, "Start over" if board == CHALLENGES[-1] else "Next challenge")
+            g.key(SimpleNamespace(keysym="space"))
+        self.assertEqual(g.index, 0)
+        self.assertEqual(g.phase, "predict")
         self.assertFalse(g.guesses)
 
     def test_hit_testing_accounts_for_resize_and_margins(self):
